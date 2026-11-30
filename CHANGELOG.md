@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `rs`: cargo outside the devshell fails: `.cargo/local.toml`'s `rustc-wrapper` refuses to run, and the shell exports the real one (kache, sccache or none) as `RUSTC_WRAPPER`, keeping one already set. Its builds used another rustc, flags and env, so they shared nothing with the shell's in kache or `target/`. Anything that has to run cargo from outside sets `RUSTC_WRAPPER` itself (empty for none); rust-analyzer needs it passed in from the shell's env.
+
 - `cpublish`: `.cargo/local.toml` is moved aside while `cargo release` runs. diet's `.cargo/*` include caught it, and cargo refuses to publish a git-ignored file it packages.
 
 - `rs { pinDeps = true; }`: shell entry writes the requirements in `pins/Cargo.toml` (one per crate, plain strings, bumpable with crates.nvim / `cargo upgrade`) into the root and member manifests, over each registry dep's `version`; features, comments and `workspace = true` / path / git deps are kept. Each rewritten entry prints a `v_flakes pins:` line. `Cargo.lock` is left to cargo. `pinDeps = { exclude = [ "jiff" ]; }` leaves the named crates' requirements to the repo; naming a crate that isn't pinned fails. Default `false`.

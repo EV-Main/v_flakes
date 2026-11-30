@@ -373,6 +373,23 @@ if nixpkgs != null && pkgs == null then {
       # rustup shim in ~/.cargo/bin. Also critical for trybuild tests which
       # spawn cargo subprocesses.
       export PATH="${rust}/bin:$PATH"
+      ${if kache then ''
+        # the machine's kache, which runs the daemon: a devshell pinning its own splits versions on every kache bump until each repo's lock follows
+        if _vf_kache=$(command -v kache)${if kachePkg != null then " || { _vf_kache=${kachePkg}/bin/kache && export PATH=\"${kachePkg}/bin:$PATH\"; }" else ""}; then
+          _vf_wrapper=$_vf_kache
+        else
+          _vf_wrapper=$(command -v sccache)
+        fi
+      '' else ''
+        _vf_wrapper=
+      ''}
+      # in env, so only this shell's cargo gets it, and before the hook's own `cargo -Zscript` runs; one already set (CI's empty one) stays
+      export RUSTC_WRAPPER=''${RUSTC_WRAPPER-$_vf_wrapper}
+      # local.toml's wrapper: cargo outside the shell builds with another rustc, flags and env, so its units match nothing in kache or target/
+      _vf_refuse=$_vf_stamps/outside-shell
+      _vf_text=$(printf '#!/bin/sh\necho "cargo ran outside the devshell of %s; run it inside: nix develop -c cargo ..." >&2\nexit 1' "$PWD")
+      [ "$(cat "$_vf_refuse" 2>/dev/null)" = "$_vf_text" ] || { mkdir -p "$_vf_stamps" && printf '%s\n' "$_vf_text" > "$_vf_refuse" && chmod +x "$_vf_refuse"; }
+      unset _vf_wrapper _vf_text
       ${if pkgs.stdenv.hostPlatform.isDarwin then ''
       # rust-lld and proc-macro linking look for libLLVM.dylib in bin/../lib; a fallback var leaves Nix's clang alone
       export DYLD_FALLBACK_LIBRARY_PATH="${rust}/lib''${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
@@ -387,9 +404,9 @@ if nixpkgs != null && pkgs == null then {
       ${denyHook}
       ${binstallHook}
       ${if cranelift then ''export RUSTC_WORKSPACE_WRAPPER=${craneliftWrapper} # env, not config: a nix sandbox build reads the committed config.toml'' else ""}
+      _vf_env=
       ${if kache then ''
-        # the machine's kache, which runs the daemon: a devshell pinning its own splits versions on every kache bump until each repo's lock follows
-        if _vf_kache=$(command -v kache)${if kachePkg != null then " || { _vf_kache=${kachePkg}/bin/kache && export PATH=\"${kachePkg}/bin:$PATH\"; }" else ""}; then
+        if [ -n "$_vf_kache" ]; then
           # only the cargo shim: kache's cc/gcc ones would sit in front of nix's cc-wrapper. The marker makes kache skip this dir when looking for the real cargo
           _vf_shim=$_vf_stamps/kache-shim
           if ! [ "$_vf_shim/cargo" -ef "$_vf_kache" ]; then
@@ -398,17 +415,14 @@ if nixpkgs != null && pkgs == null then {
           export PATH="$_vf_shim:$PATH" # last, so the hook's own `cargo -Zscript` runs skip it
           # own bins and test binaries change on every edit: 9% reuse, yet each miss copies ~80 MB into the store.
           # Workspace crates keep -C incremental: kache strips it to store them, so every edit was a whole-crate compile
-          _vf_local=$(printf '[build]\nrustc-wrapper = "%s"\n\n[env]\nKACHE_CACHE_EXECUTABLES = "false"\nKACHE_PRESERVE_INCREMENTAL = "true"' "$_vf_kache")
+          _vf_env=$(printf '\n\n[env]\nKACHE_CACHE_EXECUTABLES = "false"\nKACHE_PRESERVE_INCREMENTAL = "true"')
           unset _vf_shim
-        else
-          _vf_local=$(printf '[build]\nrustc-wrapper = "%s"' "$(command -v sccache)")
         fi
         unset _vf_kache
-      '' else ''
-        _vf_local=$(printf '[build]\nrustc-wrapper = ""') # also turns off a global wrapper
-      ''}
+      '' else ""}
+      _vf_local=$(printf '[build]\nrustc-wrapper = "%s"%s' "$_vf_refuse" "$_vf_env")
       [ "$(cat ./.cargo/local.toml 2>/dev/null)" = "$_vf_local" ] || printf '%s\n' "$_vf_local" > ./.cargo/local.toml
-      unset _vf_local
+      unset _vf_local _vf_env _vf_refuse
     '';
 
     # cargo-binstall for tracey and codestyle
