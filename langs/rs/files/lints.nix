@@ -11,9 +11,9 @@ let
   # Top-level keys are tool names, placed under either [lints] or [workspace.lints].
   tools = {
     rust = core.mergeConfig base extend;
-    cargo = {
-      "non_kebab_case_bins" = "allow";
-    };
+    #cargo = {
+    #  "non_kebab_case_bins" = "allow";
+    #};
     # opt-in clippy lints the org style wants; seeded, a key the consumer already sets wins
     clippy = {
       "integer_division" = "warn"; # show intent: `div_floor` / `div_ceil` / `checked_div`, or allow at the site
