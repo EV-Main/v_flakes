@@ -1,5 +1,5 @@
 # `nix run .#publish -- [-y|--yes] major|minor|patch [note]`: the next `vX.Y.Z` after the newest remote tag,
-# annotated, pushed. The version lives in the tag, not in a manifest: `release-container.yml`
+# annotated, pushed. Uncommitted lock files and READMEs are folded into HEAD first (force-with-lease). The version lives in the tag, not in a manifest: `release-container.yml`
 # ships the image on `v[0-9]+.*`, and a second copy of the number would be a second source for it.
 # `after`: programs run once the tag is pushed (github's `publish`: the figma render, with `figma.on = "publish"`).
 { pkgs, after ? [ ] }: {
@@ -24,7 +24,14 @@
         major | minor | patch) ;;
         *) echo "usage: nix run .#publish -- [-y|--yes] major|minor|patch [release note]" >&2; exit 1 ;;
       esac
-      [ -z "$(git status --porcelain)" ] || { echo "uncommitted changes — commit or stash first" >&2; exit 1; }
+      fold=()
+      while IFS= read -r -d "" l; do
+        p="''${l:3}"
+        case "''${p##*/}" in
+          *.lock | *.lockb | *-lock.json | *-lock.yaml | go.sum | README*) fold+=("$p") ;;
+          *) echo "uncommitted changes beyond lock files and READMEs ($p) — commit or stash first" >&2; exit 1 ;;
+        esac
+      done < <(git -c status.renames=false status --porcelain -z --untracked-files=all)
       shift
       note="$*"
 
@@ -49,6 +56,18 @@
           echo "the build here never saw their published versions — make sure the versions this release depends on are actually published" >&2
           confirm "continue?"
         fi
+      fi
+
+      if [ "''${#fold[@]}" -gt 0 ]; then
+        git symbolic-ref -q HEAD >/dev/null || { echo "detached HEAD: no branch to fold ''${fold[*]} into" >&2; exit 1; }
+        git add -A -- "''${fold[@]}"
+        if [ -z "$(git tag --points-at HEAD)" ]; then
+          echo "folding into $(git log -1 --format='%h %s'): ''${fold[*]}"
+          git commit --amend --no-edit
+        else
+          git commit -m "chore: lock files and READMEs" # amending would orphan HEAD's tag
+        fi
+        git push --force-with-lease origin HEAD
       fi
 
       git fetch --tags --force origin >/dev/null # not silenced: a stale tag list reuses a version
