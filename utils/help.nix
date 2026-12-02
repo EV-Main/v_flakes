@@ -11,7 +11,7 @@ let
       let desc = builtins.tryEval (p.meta.description or ""); in
       lib.optional desc.success (row "nix build .#${name}" desc.value)) # devenv's `container-*` throw until nix2container is an input; unbuildable, so unlisted
     packages);
-  shellRows = map (name: row "nix develop${lib.optionalString (name != "default") " .#${name}"}" "") (builtins.attrNames devShells);
+  shellRows = lib.mapAttrsToList (name: shell: row "nix develop${lib.optionalString (name != "default") " .#${name}"}" (shell.meta.description or "")) devShells;
   text = lib.concatStringsSep "\n" (lib.filter (s: s != "") [ about (lib.concatStringsSep "\n" (appRows ++ packageRows ++ shellRows)) ]);
 in
 {
