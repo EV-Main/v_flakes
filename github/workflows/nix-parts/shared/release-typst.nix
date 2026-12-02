@@ -1,6 +1,6 @@
 # release-typst.yml: on a release tag, `nix build .#<package>` (holding the typ module's `document`) and attach its
-# `output.*` to the GitHub Release as `<repo>.*`; with `html`, the site goes to GitHub Pages: output.html as index.html,
-# or with `langs` each `output.<code>.html` as `<code>/index.html` and a root redirecting to the first.
+# `output.*` to the GitHub Release as `<repo>.*`; with `html`, the site goes to GitHub Pages: output.html as index.html beside output.pdf as `<repo>.pdf`,
+# or with `langs` each `output.<code>.{html,pdf}` as `<code>/{index.html,<repo>.pdf}` and a root redirecting to the first.
 # `prebuilt` packages are substituted, never built, and merged into the site root: `publish` pushes them to the cache first.
 { html, lfs, cache ? { }, langs ? [ ], package ? "default", prebuilt ? [ ] }:
 let
@@ -52,9 +52,9 @@ in
       ] ++ (if html then [
         {
           name = "Stage site";
-          run = (if langs == [ ] then "mkdir site && cp result/output.html site/index.html\n" else ''
+          run = (if langs == [ ] then "mkdir site && cp result/output.html site/index.html && cp result/output.pdf \"site/\${GITHUB_REPOSITORY##*/}.pdf\"\n" else ''
             mkdir site
-            ${builtins.concatStringsSep "\n" (map (l: "mkdir site/${l} && cp result/output.${l}.html site/${l}/index.html") langs)}
+            ${builtins.concatStringsSep "\n" (map (l: "mkdir site/${l} && cp result/output.${l}.html site/${l}/index.html && cp result/output.${l}.pdf \"site/${l}/\${GITHUB_REPOSITORY##*/}.pdf\"") langs)}
             printf '<!doctype html><meta http-equiv="refresh" content="0; url=${builtins.head langs}/">' > site/index.html
           '') + builtins.concatStringsSep "" (map (p: "cp -rL --no-preserve=mode prebuilt-${p}/. site/\n") prebuilt);
         }
