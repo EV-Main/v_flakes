@@ -13,6 +13,8 @@
   #                  name/version come from their typst.toml, deps from their imports.
   #   main         : document entrypoint relative to `src`; enables `document`.
   #   html         : `document` also emits output.html.
+  #   lang         : language code of `main`. Set, every `<stem>.<code>.typ` beside `main` is a translation built alongside it,
+  #                  and each language's outputs are named `output.<code>.<ext>`.
   lsp ? false
 , lineWidth ? 190
 , indentWidth ? 2
@@ -20,6 +22,7 @@
 , extraPackages ? [ ]
 , main ? null
 , html ? false
+, lang ? null
 ,
 }:
 if nixpkgs != null && pkgs == null then {
@@ -135,6 +138,18 @@ if nixpkgs != null && pkgs == null then {
     # files/treefmt.nix via the same `lineWidth`/`indentWidth` so the editor,
     # the dev-shell command, and the pre-commit pipeline never drift.
     typstyleFlags = "--line-width ${toString lineWidth} --indent-width ${toString indentWidth}";
+
+    # [ { code; file; } ], `main` first; code null without `lang`
+    documents = lib.optionals (main != null) (
+      let
+        dir = builtins.dirOf main;
+        stem = lib.removeSuffix ".typ" (baseNameOf main);
+        codes = lib.concatMap (f: lib.defaultTo [ ] (builtins.match "${lib.escapeRegex stem}\\.([a-z]{2,3})\\.typ" f)) (builtins.attrNames (builtins.readDir (src + "/${dir}")));
+      in
+      assert codes == [ ] || lang != null || throw "typ: translations ${builtins.toJSON codes} of ${main} need `lang`, the language of ${main} itself";
+      [{ code = lang; file = main; }] ++ map (code: { inherit code; file = "${dir}/${stem}.${code}.typ"; }) codes
+    );
+    out = d: ext: "output${lib.optionalString (d.code != null) ".${d.code}"}.${ext}";
   in
   {
     inherit lineWidth indentWidth typstyleFlags typst;
@@ -154,14 +169,17 @@ if nixpkgs != null && pkgs == null then {
     '';
   } // lib.optionalAttrs (main != null) {
     inherit html;
+    langs = lib.optionals (lang != null) (map (d: d.code) documents); # `lang` first
     document = pkgs.stdenvNoCC.mkDerivation {
       name = "typst-document";
       inherit src;
       nativeBuildInputs = [ typst ];
-      buildPhase = ''
-        typst compile ${main} output.pdf
-        ${lib.optionalString html "typst compile ${main} output.html"}
-      '';
-      installPhase = "install -Dm444 -t $out output.pdf ${lib.optionalString html "output.html"}";
+      buildPhase = lib.concatMapStrings
+        (d: ''
+          typst compile ${d.file} ${out d "pdf"}
+          ${lib.optionalString html "typst compile ${d.file} ${out d "html"}"}
+        '')
+        documents;
+      installPhase = "install -Dm444 -t $out output.*";
     };
   }

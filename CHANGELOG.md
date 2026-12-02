@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `typ { lang = "en"; }`: the language of `main`. Every `<stem>.<code>.typ` beside `main` is a translation built with it, and each language's outputs are `output.<code>.<ext>`; translations without `lang` fail evaluation. `typ.langs` lists them, `lang` first. release-typst.yml attaches every `output.*` as `<repo>.*` and deploys each language's HTML under `<code>/`, the root redirecting to `lang`'s.
+
+- `github { typRelease = { package; prebuilt; }; }`: release-typst.yml builds `.#<package>` (default `default`) instead of always `.#default`. `prebuilt` packages are substituted with `--max-jobs 0`, never built (the job fails when the cache lacks them), and merged into the Pages site root; `publish` builds and pushes them to valeratrades.cachix before tagging (`utils/publish.nix` takes `before`).
+
 - `rs`: cargo outside the devshell fails: `.cargo/local.toml`'s `rustc-wrapper` refuses to run, and the shell exports the real one (kache, sccache or none) as `RUSTC_WRAPPER`, keeping one already set. Its builds used another rustc, flags and env, so they shared nothing with the shell's in kache or `target/`. Anything that has to run cargo from outside sets `RUSTC_WRAPPER` itself (empty for none); rust-analyzer needs it passed in from the shell's env.
 
 - `cpublish`: `.cargo/local.toml` is moved aside while `cargo release` runs. diet's `.cargo/*` include caught it, and cargo refuses to publish a git-ignored file it packages.

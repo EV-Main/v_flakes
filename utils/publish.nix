@@ -1,8 +1,9 @@
 # `nix run .#publish -- [-y|--yes] major|minor|patch [note]`: the next `vX.Y.Z` after the newest remote tag,
 # annotated, pushed. Uncommitted lock files and READMEs are folded into HEAD first (force-with-lease). The version lives in the tag, not in a manifest: `release-container.yml`
 # ships the image on `v[0-9]+.*`, and a second copy of the number would be a second source for it.
+# `before`: programs run before the tag is made (github's `publish`: pushing `typRelease.prebuilt` to cachix, which the tag's CI needs).
 # `after`: programs run once the tag is pushed (github's `publish`: the figma render, with `figma.on = "publish"`).
-{ pkgs, after ? [ ] }: {
+{ pkgs, before ? [ ], after ? [ ] }: {
   type = "app";
   meta.description = "tag the next vX.Y.Z after the newest remote tag and push it: [-y|--yes] major|minor|patch [note]";
   program = pkgs.lib.getExe (pkgs.writeShellApplication {
@@ -81,6 +82,7 @@
       esac
       next="v$ma.$mi.$pa"
       echo "''${last:-<no tag>} → $next"
+      ${pkgs.lib.concatMapStrings (p: "${p}\n") before}
 
       # annotated: a lightweight tag has nowhere to put a note, and `push --follow-tags` skips it
       if [ -n "$note" ]; then

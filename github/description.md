@@ -121,10 +121,15 @@ github = v-utils.github {
   figma = { on = "gha"; };
   figma = { on = "publish"; folder = "https://www.figma.com/files/team/<team>/folder/<id>"; };
 
-  # release-typst.yml: on a `v*` tag, `nix build .#default` (must be `typ.document`); each `output.<ext>` goes on the
-  # Release as `<repo>.<ext>`. With the typ module's `html`, output.html is deployed to GitHub Pages as index.html,
-  # and sync-github switches Pages to the Actions source once (the site is public even for a private repo).
+  # release-typst.yml: on a `v*` tag, `nix build .#<typRelease.package>` (default "default"; must hold `typ.document`'s
+  # files); each `output.*` goes on the Release as `<repo>.*`. With the typ module's `html`, the site goes to GitHub Pages:
+  # output.html as index.html, or with the typ module's `lang` each language's `output.<code>.html` as `<code>/index.html`
+  # and a root redirecting to `lang`'s. sync-github switches Pages to the Actions source once (the site is public even for
+  # a private repo).
   inherit typ;
+  # packages too slow to build in CI: `publish` (`apps.publish = github.publish;`) builds them here and pushes them to
+  # valeratrades.cachix before tagging; the release substitutes them, never builds them, and merges each into the site root.
+  typRelease = { package = "document"; prebuilt = [ "blueprint" ]; };
 
   # Publish packages.default to a cachix cache on every push to main, so downstream
   # flakes substitute instead of rebuilding. Requires CACHIX_AUTH_TOKEN; public repos only.

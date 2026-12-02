@@ -42,7 +42,8 @@ let
   # (root) and writes here; actions/cache (runner user) reads it back — a 0777 dir plus
   # nix's world-readable cache files bridge the uid gap. require-sigs=false since we don't
   # sign this ephemeral local cache.
-  upstream = "https://valeratrades.cachix.org";
+  upstreamCachix = "valeratrades";
+  upstream = "https://${upstreamCachix}.cachix.org";
   leanDir = "/tmp/nix-lean-cache";
   leanHook = "/tmp/nix-lean-pbh.sh";
   leanSetupStep = {
@@ -101,6 +102,7 @@ assert (modeCount <= 1) || throw
   };
 
   setupSteps = if hasLean then [ leanSetupStep ] else [ ];
+  inherit upstreamCachix;
   leanDir = if hasLean then leanDir else null;
 
   # Lean only: `scope`'s own cache, which a lock bump doesn't empty (self-pinned paths survive it): the newest of any

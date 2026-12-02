@@ -1,8 +1,11 @@
-# release-typst.yml: on a release tag, `nix build .#default` (the typ module's `document`) and attach its files to the
-# GitHub Release as `<repo>.<ext>`; with `html`, output.html is also deployed to GitHub Pages as index.html.
-{ html, lfs, cache ? { } }:
+# release-typst.yml: on a release tag, `nix build .#<package>` (holding the typ module's `document`) and attach its
+# `output.*` to the GitHub Release as `<repo>.*`; with `html`, the site goes to GitHub Pages: output.html as index.html,
+# or with `langs` each `output.<code>.html` as `<code>/index.html` and a root redirecting to the first.
+# `prebuilt` packages are substituted, never built, and merged into the site root: `publish` pushes them to the cache first.
+{ html, lfs, cache ? { }, langs ? [ ], package ? "default", prebuilt ? [ ] }:
 let
   nixCi = import ../../../cache.nix { inherit cache; };
+  cachix = (import ../../../cache.nix { }).upstreamCachix;
 in
 {
   standalone = true;
@@ -31,9 +34,10 @@ in
         {
           name = "Build";
           run = ''
-            nix build .#default -o result
+            nix build .#${package} -o result
+            ${builtins.concatStringsSep "\n" (map (p: "nix build --max-jobs 0 .#${p} -o prebuilt-${p} || { echo '::error::.#${p} is not in ${cachix}.cachix; \`nix run .#publish\` pushes it before tagging'; exit 1; }") prebuilt)}
             mkdir dist
-            for f in result/output.*; do cp "$f" "dist/''${GITHUB_REPOSITORY##*/}.''${f##*.}"; done
+            for f in result/output.*; do cp "$f" "dist/''${GITHUB_REPOSITORY##*/}.''${f#result/output.}"; done
           '';
         }
         {
@@ -48,7 +52,11 @@ in
       ] ++ (if html then [
         {
           name = "Stage site";
-          run = "mkdir site && cp result/output.html site/index.html";
+          run = (if langs == [ ] then "mkdir site && cp result/output.html site/index.html\n" else ''
+            mkdir site
+            ${builtins.concatStringsSep "\n" (map (l: "mkdir site/${l} && cp result/output.${l}.html site/${l}/index.html") langs)}
+            printf '<!doctype html><meta http-equiv="refresh" content="0; url=${builtins.head langs}/">' > site/index.html
+          '') + builtins.concatStringsSep "" (map (p: "cp -rL --no-preserve=mode prebuilt-${p}/. site/\n") prebuilt);
         }
         {
           uses = "actions/upload-pages-artifact@v4";

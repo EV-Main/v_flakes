@@ -43,6 +43,8 @@ args@{ pkgs ? null
   visualBaselines ? null
 , # typ module with `main`: release-typst.yml, its document on release tags (+ GitHub Pages with `html`); contract in description.md
   typ ? null
+, # { package ? "default"; prebuilt ? [ ]; }: the flake package release-typst.yml builds, and packages too slow for CI that `publish` pushes to cachix for it; contract in description.md
+  typRelease ? { }
 , # { on = "gha" | "publish"; folder ? null; }: the repo's pages into a Figma folder, by figma.yml (release tag, `[figma]` comment) or by `publish`; contract in description.md
   figma ? null
 , # { skargo ? <pins/skargo.nix rev>; }: skills.yml, `skargo check` / `publish` of a repo shipping agent skills
@@ -61,7 +63,7 @@ args@{ pkgs ? null
 
 # Warn when enable-gated fields are explicitly passed but enable is false
 let
-  enableGatedFields = [ "oldestSupportedVersion" "newestSupportedNightly" "jobs" "gitignore" "envrc" "lfs" "labels" "preCommit" "conventions" "release" "containerRelease" "npmRelease" "visualBaselines" "figma" "typ" "skills" "gitlabSync" "install" "traceyCheck" "style" "styleFormat" "styleAssert" "moduleFlags" "excludeDirs" "claude" ];
+  enableGatedFields = [ "oldestSupportedVersion" "newestSupportedNightly" "jobs" "gitignore" "envrc" "lfs" "labels" "preCommit" "conventions" "release" "containerRelease" "npmRelease" "visualBaselines" "figma" "typ" "typRelease" "skills" "gitlabSync" "install" "traceyCheck" "style" "styleFormat" "styleAssert" "moduleFlags" "excludeDirs" "claude" ];
   presentGated = builtins.filter (f: args ? ${f}) enableGatedFields;
   warnIfNeeded = value:
     if (!enable && presentGated != [ ]) then
@@ -222,13 +224,26 @@ if nixpkgs != null && pkgs == null then {
       '') + import ./workflows/nix-parts/shared/figma-render.nix;
     };
 
+    # release-typst.yml substitutes these and never builds them
+    prebuiltPush = pkgs.writeShellApplication {
+      name = "prebuilt-push";
+      runtimeInputs = [ pkgs.cachix ];
+      text = pkgs.lib.concatMapStrings
+        (p: ''
+          nix build .#${p} --no-link --print-out-paths | cachix push ${(import ./cache.nix { }).upstreamCachix}
+        '')
+        (typRelease.prebuilt or [ ]);
+    };
+
     workflows = import ./workflows/nix-parts ({
       inherit pkgs gistId cargoNightly cache publishCachix;
       syncFork = effectiveSyncFork;
     } // (if enable then {
       typstRelease = if typ == null then null else
         assert typ ? document || throw "v_flakes.github: `typ` is only taken for its document; set `main` on the typ module";
-        { inherit (typ) html; };
+        let unknown = builtins.removeAttrs typRelease [ "package" "prebuilt" ]; in
+        assert unknown == { } || throw "v_flakes.github typRelease: unknown keys ${builtins.toJSON (builtins.attrNames unknown)}";
+        { inherit (typ) html; langs = typ.langs or [ ]; package = typRelease.package or "default"; prebuilt = typRelease.prebuilt or [ ]; };
       inherit pname jobsOther release containerRelease npmRelease visualBaselines gitlabSync cargoRoot webUnstable;
       figma = figmaChecked;
       lfs = lfs == true;
@@ -337,7 +352,11 @@ if nixpkgs != null && pkgs == null then {
     inherit workflows;
     inherit (workflows) errors warnings other;
 
-    publish = import ../utils/publish.nix { inherit pkgs; after = pkgs.lib.optional (enable && figmaChecked != null && figmaChecked.on == "publish") (pkgs.lib.getExe figmaPublish); };
+    publish = import ../utils/publish.nix {
+      inherit pkgs;
+      before = pkgs.lib.optional (enable && typ != null && typRelease.prebuilt or [ ] != [ ]) (pkgs.lib.getExe prebuiltPush);
+      after = pkgs.lib.optional (enable && figmaChecked != null && figmaChecked.on == "publish") (pkgs.lib.getExe figmaPublish);
+    };
 
     appendCustom = ../git/append-custom.rs;
     preCommit = import ../git/pre_commit.nix;

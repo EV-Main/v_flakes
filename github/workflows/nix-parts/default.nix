@@ -14,7 +14,7 @@ args@{ pkgs ? null
   visualBaselines ? null
 , # { on; folder ? null; }: figma.yml when on = "gha". See shared/figma.nix.
   figma ? null
-, # { html; }: release-typst.yml, the typ module's document on release tags. See shared/release-typst.nix.
+, # { html; langs; package; prebuilt; }: release-typst.yml, the typ module's document on release tags. See shared/release-typst.nix.
   typstRelease ? null
 , # checkout fetches LFS objects
   lfs ? false
@@ -80,9 +80,9 @@ if nixpkgs != null && pkgs == null then {
         `nix run .#figma` renders into the file named after the repo in the folder (`folder`, else the FIGMA_FOLDER
         variable): "gha", figma.yml on a release tag or a `[figma]` comment; "publish", github's `publish` app after
         the tag is pushed. Contract in github/description.md.
-    - typstRelease = { html = true; }  # set by `github { typ = ...; }` from a typ module with `main`
-        release-typst.yml: on a release tag, `nix build .#default` and attach each `output.<ext>` to the Release as
-        `<repo>.<ext>`; with `html`, also deploy output.html to GitHub Pages.
+    - typstRelease = { html = true; langs = [ ]; package = "default"; prebuilt = [ ]; }  # set by `github { typ = ...; typRelease = ...; }`
+        release-typst.yml: on a release tag, `nix build .#<package>` and attach each `output.*` to the Release as
+        `<repo>.*`; with `html`, also deploy the site to GitHub Pages (per language under `<code>/`, `prebuilt` merged in).
     - skills = { skargo = "github:EV-Main/skills/<rev>"; }
         skills.yml: `skargo check` on PRs, `skargo publish` (tags `<name>--v<version>`) on main, and
         `claude plugin validate --strict` when the repo has a marketplace.
@@ -328,7 +328,7 @@ if nixpkgs != null && pkgs == null then {
 
     typstReleaseWorkflow =
       if typstRelease != null then
-        yaml (builtins.removeAttrs (import ./shared/release-typst.nix { inherit (typstRelease) html; inherit lfs cache; }) [ "standalone" ])
+        yaml (builtins.removeAttrs (import ./shared/release-typst.nix { inherit (typstRelease) html langs package prebuilt; inherit lfs cache; }) [ "standalone" ])
       else null;
 
     nixEnvAction = yaml (import ./shared/nix-env-action.nix { inherit cache; });
