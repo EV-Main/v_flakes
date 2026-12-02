@@ -257,15 +257,19 @@
               module
               {
                 perSystem = { config, system, lib, ... }: {
-                  apps.help = lib.mkIf (!(config.packages ? help)) (lib.mkDefault (import ./utils/help.nix {
-                    pkgs = nixpkgs.legacyPackages.${system};
-                    inherit (config) apps packages devShells;
-                  }));
-                  apps.default = lib.mkIf (isRust config.packages) (lib.mkDefault (import ./utils/cargo-run.nix {
-                    pkgs = nixpkgs.legacyPackages.${system};
-                    package = config.packages.default;
-                  }));
-                  apps.test = lib.mkIf (particleRunner (config.devShells.default or null) != null) (testApp { } config.devShells.default).test;
+                  # optionalAttrs, not mkIf: flake-parts' `apps` is lazyAttrsOf, where `mkIf false` leaves a key whose `program` throws
+                  apps = lib.optionalAttrs (!(config.packages ? help))
+                    {
+                      help = lib.mkDefault (import ./utils/help.nix {
+                        pkgs = nixpkgs.legacyPackages.${system};
+                        inherit (config) apps packages devShells;
+                      });
+                    } // lib.optionalAttrs (isRust config.packages) {
+                    default = lib.mkDefault (import ./utils/cargo-run.nix {
+                      pkgs = nixpkgs.legacyPackages.${system};
+                      package = config.packages.default;
+                    });
+                  } // testApp { } (config.devShells.default or null);
                 };
               }
             ];
