@@ -32,7 +32,7 @@ let
     port = "TCP port the process listens on — the Service target and what the probes dial; null for a worker that listens on nothing";
     healthPath = "HTTP path answering 200 once the process is up, e.g. \"/health\"; null exactly when port is";
     entrypoint = "the image's ENTRYPOINT as a list, e.g. [ \"\${pkg}/bin/foo\" ]";
-    secretEnv = "every env var the process reads from its Secret, { <VAR> = \"required\" | \"optional\"; } — { } when it reads none";
+    secretEnv = "every key of its Secret the process reads (as env, or as the file the deploy mounts), { <KEY> = \"required\" | \"optional\"; } — { } when it reads none";
   };
 
   mkOne = pkgs: key: spec:
@@ -153,8 +153,8 @@ in
   # `implement` — a set of containers keyed by sub-variant ("" = the primary). A spec's keys
   # are `known` above, `required` of them named there too; anything else throws.
   # `env`/`mounts` describe runtime requirements for `toManifests`; secret env arrives via
-  # the k8s Secret the cluster renders, never baked in, and `secretEnv` is what that Secret
-  # may hold. `imageEnv` is the non-secret boot env. Returns `packages.container[-<key>]`
+  # the k8s Secret the cluster renders, never baked in, and `secretEnv` is every key of it the
+  # process reads. `imageEnv` is the non-secret boot env. Returns `packages.container[-<key>]`
   # and `containers.<key> = { image; contract; }` (plain data the cluster reads).
   implement = { pkgs, containers }:
     let built = builtins.mapAttrs (mkOne pkgs) containers; in

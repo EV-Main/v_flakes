@@ -3,7 +3,7 @@
 ## Unreleased
 
 - **container: identity is derived, not named.** `container.implement { pkgs, containers }` takes no `pname`; its `packages` are `container` / `container-<key>` and its contracts carry no name. `container.identify { owner, repo } containers` gives each `contract.name` (`<repo>`, or `<repo>-<key>`), `contract.group` (the owner, lowercased), `ref` (`ghcr.io/<group>/<name>`) and `policy` (`<group>-<k8sName name>`, for objects wider than a namespace). release-container.yml pushes to that same path from `GITHUB_REPOSITORY`; `containerRelease.registry` is gone. `fluxContainers` and `container.build` are removed.
-- container: every spec states `secretEnv = { <VAR> = "required" | "optional"; }` (`{ }` for none), the env its Secret may carry; the contract holds it for the cluster to check its rendered Secret against.
+- container: every spec states `secretEnv = { <KEY> = "required" | "optional"; }` (`{ }` for none): every key of its Secret the process reads, as env or as a mounted file. The contract holds it for the cluster to check its rendered Secret against.
 
 - `typ { lang = "en"; }`: the language of `main`. Every `<stem>.<code>.typ` beside `main` is a translation built with it, and each language's outputs are `output.<code>.<ext>`; translations without `lang` fail evaluation. `typ.langs` lists them, `lang` first. release-typst.yml attaches every `output.*` as `<repo>.*` and deploys each language's HTML under `<code>/`, the root redirecting to `lang`'s.
 
