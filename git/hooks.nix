@@ -56,6 +56,20 @@ assert webAssets == null || lib.subtractLists [ "allow" ] (builtins.attrNames we
         '';
       });
     };
+    # Agent instructions live in CLAUDE.md; .gitignore lists AGENTS.md, which stops nothing once committed.
+    no-agents-md = {
+      enable = true;
+      name = "no AGENTS.md";
+      files = "(^|/)AGENTS\\.md$";
+      entry = lib.getExe (pkgs.writeShellApplication {
+        name = "no-agents-md";
+        text = ''
+          printf 'committed: %s\n' "$@" >&2
+          echo "AGENTS.md is not kept in our repos: instructions go in CLAUDE.md, architecture in docs/ARCHITECTURE.md, invariants in docs/spec/" >&2
+          exit 1
+        '';
+      });
+    };
     # next/image and friends decode the source on every cache miss, so a 2MB png costs on each one.
     web-assets-webp = {
       enable = webAssets != null;
