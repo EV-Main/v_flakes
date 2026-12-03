@@ -133,20 +133,19 @@ in
 {
   inherit k8sName;
 
-  # A repo's containers, by key, with what its coordinates make of them: `name` is the repo
-  # (`<repo>-<key>` past the primary), `group` its owner; the image is `ghcr.io/<group>/<name>`.
-  # Objects inside a namespace take `k8sName name`, objects wider than one (`policy`, the
-  # Flux ImageRepository/ImagePolicy) also carry the group, the one thing that tells EV-Main's
-  # site_conductor from EV-Estate's. workflow.nix pushes to the same path, from GITHUB_REPOSITORY.
+  # A repo's contracts, by key, named by its coordinates: `name` is the repo (`<repo>-<key>` past
+  # the primary), `group` its owner, `ref` the image `ghcr.io/<group>/<name>` (workflow.nix pushes
+  # there, from GITHUB_REPOSITORY). Objects inside a namespace take `k8sName name`; `policy` names
+  # those wider than one, where only the group tells EV-Main's site_conductor from EV-Estate's.
   identify = { owner, repo }: containers:
     let group = toLower owner; in
     builtins.mapAttrs
       (key: c:
-        let name = if key == "" then repo else "${repo}-${key}"; in
-        {
-          contract = c.contract // { inherit name group; };
-          ref = "ghcr.io/${group}/${toLower name}";
-          policy = "${group}-${k8sName (toLower name)}";
+        let name = toLower (if key == "" then repo else "${repo}-${key}"); in
+        c.contract // {
+          inherit name group;
+          ref = "ghcr.io/${group}/${name}";
+          policy = "${group}-${k8sName name}";
         })
       containers;
 
