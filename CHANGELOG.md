@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `py { withPackages = ps: [ ps.manim ]; }`: nix-built packages, for what uv can't install (native libs, LaTeX). `py.python` is then that env, so a nix build off it has them; the shell writes `_v_flakes.pth` into the venv, pointing at the env's site-packages.
+
 - **container: identity is derived, not named.** `container.implement { pkgs, containers }` takes no `pname`; its `packages` are `container` / `container-<key>` and its contracts carry no name. `container.identify { owner, repo } containers` gives each contract its `name` (`<repo>`, or `<repo>-<key>`, lowercased), `group` (the owner, lowercased), `ref` (`ghcr.io/<group>/<name>`) and `policy` (`<group>-<k8sName name>`, for objects wider than a namespace). release-container.yml pushes to that same path from `GITHUB_REPOSITORY`; `containerRelease.registry` is gone. `fluxContainers` and `container.build` are removed.
 - container: every spec states `secretEnv = { <KEY> = "required" | "optional"; }` (`{ }` for none): every key of its Secret the process reads, as env or as a mounted file. The contract holds it for the cluster to check its rendered Secret against.
 

@@ -5,6 +5,8 @@
   # Re-exported below so the devShell and the consumer's `packages.default`
   # cannot drift onto different pythons.
   python ? (if pkgs != null then pkgs.python312 else null)
+, # `ps: [ ps.manim ]`: nix-built packages, part of `python` itself, and reaching the uv venv through a `.pth`
+  withPackages ? null
 , venv_path ? ".devenv/state/venv"
 , src_path ? "py_src"
 , # Deep-merged into ruff config. Lists are concatenated, attrsets recurse, scalars replace.
@@ -22,6 +24,7 @@ if nixpkgs != null && pkgs == null then {
       venv_path = ".devenv/state/venv";  # Venv path for ty (default)
       src_path = "py_src";               # Source path for tools (default)
       # python = pkgs.python313;         # Override the canonical interpreter
+      # withPackages = ps: [ ps.manim ]; # Nix-built packages, for what uv can't install (native libs, LaTeX)
     };
     ```
 
@@ -51,6 +54,7 @@ if nixpkgs != null && pkgs == null then {
 
   let
     utils = import ../../utils;
+    env = if withPackages == null then python else python.withPackages withPackages;
 
     ruffFile = import ./files/ruff.nix { inherit pkgs; extend = ruff; };
 
@@ -68,7 +72,8 @@ if nixpkgs != null && pkgs == null then {
     };
   in
   {
-    inherit ruffFile python;
+    inherit ruffFile;
+    python = env;
 
     shellHook = utils.mkShellHook ''
       _vf_cp ${ruffFile} ./ruff.toml
@@ -79,6 +84,7 @@ if nixpkgs != null && pkgs == null then {
         uv venv ${venv_path}
       fi
       source ${venv_path}/bin/activate
+      ${pkgs.lib.optionalString (withPackages != null) "echo ${env}/${env.sitePackages} > \"$VIRTUAL_ENV/${env.sitePackages}/_v_flakes.pth\""}
       _venv_recorded=
       while IFS= read -r _venv_l; do
         [[ $_venv_l == VIRTUAL_ENV=* ]] || continue
@@ -100,5 +106,5 @@ if nixpkgs != null && pkgs == null then {
     # `utils.combine` → `combined.enabledPackages`) rather than relying on the
     # consumer to supply them — devenv's `languages.python.uv.enable` is no
     # longer a prerequisite for a plain `mkShell` consumer.
-    enabledPackages = [ pkgs.uv python ];
+    enabledPackages = [ pkgs.uv env ];
   }
