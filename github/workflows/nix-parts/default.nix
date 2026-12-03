@@ -289,17 +289,17 @@ if nixpkgs != null && pkgs == null then {
           spec.workflows
       else { };
 
-    # Opt-in via `github { containerRelease = { registry = "ghcr.io/ev-invest"; }; }`.
+    # Opt-in via `github { containerRelease = { }; }`; the registry is the repo's own (container/lib.nix `identify`).
     containerReleaseWorkflow =
       if containerRelease != null then
       # Unknown keys must fail loudly: an option this version doesn't know (or a typo)
       # would otherwise silently vanish from the generated workflow.
         assert (
-          let unknown = builtins.removeAttrs containerRelease [ "registry" "deployKeys" "impure" "refresh" "buildTiming" "lfs" ]; in
+          let unknown = builtins.removeAttrs containerRelease [ "deployKeys" "impure" "refresh" "buildTiming" "lfs" ]; in
           unknown == { } || throw "v_flakes containerRelease: unknown keys ${builtins.toJSON (builtins.attrNames unknown)}"
         );
         yaml (builtins.removeAttrs
-          (import files.container-release { inherit (pkgs) lib; inherit cache; registry = pkgs.lib.toLower containerRelease.registry; deployKeys = containerRelease.deployKeys or [ ]; impure = containerRelease.impure or false; refresh = containerRelease.refresh or false; buildTiming = containerRelease.buildTiming or false; lfs = containerRelease.lfs or true; })
+          (import files.container-release { inherit (pkgs) lib; inherit cache; deployKeys = containerRelease.deployKeys or [ ]; impure = containerRelease.impure or false; refresh = containerRelease.refresh or false; buildTiming = containerRelease.buildTiming or false; lfs = containerRelease.lfs or true; })
           [ "standalone" "filename" ])
       else null;
 

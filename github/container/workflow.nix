@@ -1,4 +1,4 @@
-# Tag-, dispatch- and `preview`-label-driven push of every `#containers.<system>.<name>` to GHCR
+# Tag-, dispatch- and `preview`-label-driven push of every `#containers.<system>.<key>` to GHCR
 # (aarch64). The repo's container set is enumerated at build time, so adding a
 # container needs no workflow change.
 #
@@ -24,7 +24,7 @@
 # buildTiming: build verbose (-L) and pipe stderr through a gawk filter that, at
 # the end, prints an ASCII bar chart of when each component (rust toolchain/deps,
 # backend, wasm, docs, npm/next, packaging) was active — a per-release profile.
-{ registry, deployKeys ? [ ], lib, cache ? { }, impure ? false, refresh ? false, buildTiming ? false, lfs ? true }:
+{ deployKeys ? [ ], lib, cache ? { }, impure ? false, refresh ? false, buildTiming ? false, lfs ? true }:
 let
   # --impure whenever the flake has unlocked getFlake sources; --refresh (which
   # implies impure) additionally forces those mutable refs to re-resolve each build.
@@ -183,34 +183,37 @@ in
           sys="$(nix eval --impure --raw --expr builtins.currentSystem)"
           # Extract to a var first: `for x in $(cmd)` swallows cmd's exit code, so a
           # failed eval (e.g. a flake error) would leave the loop empty and the job GREEN.
-          names="$(nix eval ${flakeFlags}--json ".#containers.$sys" --apply builtins.attrNames | jq -r '.[]')"
-          [ -n "$names" ] || { echo "::error::no containers found under .#containers.$sys" >&2; exit 1; }
+          keys="$(nix eval ${flakeFlags}--json ".#containers.$sys" --apply builtins.attrNames)"
+          [ "$keys" != "[]" ] || { echo "::error::no containers found under .#containers.$sys" >&2; exit 1; }
+          # lib.nix `identify`: ghcr.io/<owner>/<repo>[-<key>], lowercased
+          owner="''${GITHUB_REPOSITORY_OWNER,,}"; repo="''${GITHUB_REPOSITORY#*/}"; repo="''${repo,,}"
           # nixpkgs skopeo rejects the GH runner's v1-format /etc/containers/registries.conf
           # ("must be in v2 format"); point it at our own minimal v2 file so it never reads the host's.
           CONTAINERS_REGISTRIES_CONF="$(mktemp)"; export CONTAINERS_REGISTRIES_CONF
           printf 'unqualified-search-registries = []\n' > "$CONTAINERS_REGISTRIES_CONF"
-          for name in $names; do
+          while IFS= read -r key; do
+            name="$repo''${key:+-$key}"
             echo "::group::$name"
-            RESULT="$(nix build ${flakeFlags}".#$name-container" --no-link --print-out-paths ${verbosity}${timingWrap})"
+            RESULT="$(nix build ${flakeFlags}".#container''${key:+-$key}" --no-link --print-out-paths ${verbosity}${timingWrap})"
             if [ "''${{ github.ref_type }}" = "tag" ]; then
               nix run nixpkgs#skopeo -- copy \
                 "docker-archive:$RESULT" \
-                "docker://${registry}/''${name,,}:''${{ github.ref_name }}"
+                "docker://ghcr.io/$owner/$name:''${{ github.ref_name }}"
             elif [ "''${{ github.event_name }}" = "workflow_dispatch" ]; then
               [ "''${{ github.ref }}" = "refs/heads/main" ] || { echo "::error::dispatch publishes main's head only, not ''${{ github.ref }}" >&2; exit 1; }
               nix run nixpkgs#skopeo -- copy \
                 "docker-archive:$RESULT" \
-                "docker://${registry}/''${name,,}:main-''${GITHUB_SHA::8}"
+                "docker://ghcr.io/$owner/$name:main-''${GITHUB_SHA::8}"
             elif [ "''${{ github.event_name }}" = "pull_request" ]; then
               head="''${{ github.event.pull_request.head.sha }}"
               nix run nixpkgs#skopeo -- copy \
                 "docker-archive:$RESULT" \
-                "docker://${registry}/''${name,,}:pr-''${{ github.event.pull_request.number }}-''${head::8}"
+                "docker://ghcr.io/$owner/$name:pr-''${{ github.event.pull_request.number }}-''${head::8}"
             else
               echo "cache-seed build ($name) on ''${{ github.ref_name }} — skipping GHCR push"
             fi
             echo "::endgroup::"
-          done
+          done < <(jq -r '.[]' <<<"$keys")
         '';
       }
     ];

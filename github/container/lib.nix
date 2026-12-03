@@ -1,18 +1,20 @@
-# The v_flakes container standard, exposed as `v_flakes.container`. A repo can ship
-# N containers; each is an entry in `implement`'s `containers` set, keyed by its
-# name. The key is the one identifier — image name, package name, contract name,
-# and the Flux image-policy marker all reuse it.
+# The v_flakes container standard, exposed as `v_flakes.container`. A repo ships N
+# containers, keyed by sub-variant ("" = the primary). Nothing in the repo names them:
+# identity is its GitHub coordinates plus the key (`identify`), which the release
+# workflow (workflow.nix) and the cluster's generator both derive.
 let
   # k8s resource names are RFC1123 — no underscores (image refs allow them). The
   # one sanctioned translation from a container's name to its k8s identity;
   # everything downstream (Deployment/Service names, ImagePolicy names, secret
   # names `kubernetes-<k8sName>`) derives through here.
   k8sName = builtins.replaceStrings [ "_" ] [ "-" ];
+  toLower = s: builtins.replaceStrings (stringToChars "ABCDEFGHIJKLMNOPQRSTUVWXYZ") (stringToChars "abcdefghijklmnopqrstuvwxyz") s;
+  stringToChars = s: builtins.genList (i: builtins.substring i 1 s) (builtins.stringLength s);
+  packageName = key: if key == "" then "container" else "container-${key}";
 
   # Set only by `implement`, so a container can't ship without its contract baked
   # into the image labels.
   ociLabels = c: {
-    "org.opencontainers.image.title" = c.name;
     "ev.invest.contract.criticality" = c.criticality;
   } // (if c.port == null then { } else {
     "ev.invest.contract.port" = toString c.port;
@@ -22,7 +24,7 @@ let
   # Every key `mkOne` reads. An unknown one is a typo, and a typo that is merely
   # ignored ships the default while the author reads their own line and believes
   # otherwise.
-  known = [ "port" "healthPath" "entrypoint" "criticality" "env" "mounts" "sqlite" "unreplicated" "settings" "contents" "imageEnv" "workingDir" "withCacert" "tag" ];
+  known = [ "port" "healthPath" "entrypoint" "secretEnv" "criticality" "env" "mounts" "sqlite" "unreplicated" "settings" "contents" "imageEnv" "workingDir" "withCacert" "tag" ];
   # No default is truthful for these. Reported together, with what each is for:
   # failing on the first costs one round trip per key.
   # A worker that listens on nothing states it: `port = null; healthPath = null;`.
@@ -30,9 +32,11 @@ let
     port = "TCP port the process listens on — the Service target and what the probes dial; null for a worker that listens on nothing";
     healthPath = "HTTP path answering 200 once the process is up, e.g. \"/health\"; null exactly when port is";
     entrypoint = "the image's ENTRYPOINT as a list, e.g. [ \"\${pkg}/bin/foo\" ]";
+    secretEnv = "every env var the process reads from its Secret, { <VAR> = \"required\" | \"optional\"; } — { } when it reads none";
   };
 
-  mkOne = pkgs: name: spec:
+  mkOne = pkgs: key: spec:
+    let name = if key == "" then "\"\"" else key; in
     assert (
       let unknown = builtins.attrNames (builtins.removeAttrs spec known); in
       unknown == [ ] || throw "v_flakes container '${name}': unknown keys ${builtins.toJSON unknown} — known keys are ${builtins.toJSON known}"
@@ -74,6 +78,10 @@ let
       let c = spec.criticality or "high"; in
       builtins.elem c [ "high" "normal" ] || throw "v_flakes container '${name}': criticality is \"${c}\", must be \"high\" or \"normal\" — it orders the cluster's reconcile chain"
     );
+    assert (
+      builtins.isAttrs spec.secretEnv && builtins.all (v: builtins.elem v [ "required" "optional" ]) (builtins.attrValues spec.secretEnv)
+      || throw "v_flakes container '${name}': secretEnv is { <VAR> = \"required\" | \"optional\"; }"
+    );
     # `settings`: the v_utils app's production config file. `pkg` is its CARGO_PKG_NAME, the
     # directory the app looks in under XDG_CONFIG_HOME; `values` is `config.toml`.
     assert (
@@ -83,8 +91,7 @@ let
     let
       lib = pkgs.lib;
       contract = {
-        inherit name;
-        inherit (spec) port healthPath;
+        inherit (spec) port healthPath secretEnv;
         criticality = spec.criticality or "high";
         env = spec.env or { };
         mounts = spec.mounts or [ ];
@@ -108,7 +115,7 @@ let
       # arrange, not the image's.
       user = "65534:65534";
       image = pkgs.dockerTools.buildLayeredImage {
-        inherit name;
+        name = packageName key;
         tag = spec.tag or "latest";
         contents = (spec.contents or [ ]) ++ [ pkgs.fakeNss ]
           ++ lib.optional withCacert pkgs.cacert;
@@ -126,50 +133,34 @@ in
 {
   inherit k8sName;
 
-  # The gitops-side complement of `implement`: a repo's `containers.<system>`
-  # output → the `{ name = k8s/ImagePolicy name; image = registry path segment }`
-  # pairs the Flux glue consumes. Naming flows one way — repos pick keys via
-  # `implement`, gitops enumerates them here — so nothing is ever spelled twice.
-  fluxContainers = containers:
-    map (n: { name = k8sName n; image = n; }) (builtins.attrNames containers);
+  # A repo's containers, by key, with what its coordinates make of them: `name` is the repo
+  # (`<repo>-<key>` past the primary), `group` its owner; the image is `ghcr.io/<group>/<name>`.
+  # Objects inside a namespace take `k8sName name`, objects wider than one (`policy`, the
+  # Flux ImageRepository/ImagePolicy) also carry the group, the one thing that tells EV-Main's
+  # site_conductor from EV-Estate's. workflow.nix pushes to the same path, from GITHUB_REPOSITORY.
+  identify = { owner, repo }: containers:
+    let group = toLower owner; in
+    builtins.mapAttrs
+      (key: c:
+        let name = if key == "" then repo else "${repo}-${key}"; in
+        {
+          contract = c.contract // { inherit name group; };
+          ref = "ghcr.io/${group}/${toLower name}";
+          policy = "${group}-${k8sName (toLower name)}";
+        })
+      containers;
 
-  # Repos call this with their `pname` and a set of containers keyed by
-  # sub-variant ("" = the primary). The image name joins them: `pname` for "",
-  # else `pname-<sub>`. A spec's keys are `known` above, `required` of them named
-  # there too; anything else throws. `env`/`mounts` describe runtime requirements
-  # for `toManifests` (secret env arrives via the k8s Secret gitops owns, never
-  # baked in); `imageEnv` is the non-secret boot env. Returns a buildable
-  # `packages.<name>-container` for each plus `containers.<name> =
-  # { image; contract; }` (plain data gitops reads).
-  implement = { pkgs, pname, containers }:
-    let
-      lib = pkgs.lib;
-      fullName = sub: if sub == "" then pname else "${pname}-${sub}";
-      built = lib.mapAttrs'
-        (sub: spec: lib.nameValuePair (fullName sub) (mkOne pkgs (fullName sub) spec))
-        containers;
-    in
+  # `implement` — a set of containers keyed by sub-variant ("" = the primary). A spec's keys
+  # are `known` above, `required` of them named there too; anything else throws.
+  # `env`/`mounts` describe runtime requirements for `toManifests`; secret env arrives via
+  # the k8s Secret the cluster renders, never baked in, and `secretEnv` is what that Secret
+  # may hold. `imageEnv` is the non-secret boot env. Returns `packages.container[-<key>]`
+  # and `containers.<key> = { image; contract; }` (plain data the cluster reads).
+  implement = { pkgs, containers }:
+    let built = builtins.mapAttrs (mkOne pkgs) containers; in
     {
       containers = built;
-      packages = builtins.listToAttrs (map
-        (name: { name = "${name}-container"; value = built.${name}.image; })
-        (builtins.attrNames built));
-    };
-
-  # The eval probe turns a missing container into one actionable line instead of
-  # nix build's cryptic attr error.
-  build = { pkgs, flakeRef, name }:
-    pkgs.writeShellApplication {
-      name = "build-container";
-      runtimeInputs = [ pkgs.nix ];
-      text = ''
-        ref="${flakeRef}#${name}-container"
-        if ! nix eval "$ref" --apply 'x: true' >/dev/null 2>&1; then
-          echo "::error::$ref not found — add it to v_flakes.container.implement's containers" >&2
-          exit 1
-        fi
-        nix build "$ref" --no-link --print-out-paths
-      '';
+      packages = pkgs.lib.mapAttrs' (key: c: pkgs.lib.nameValuePair (packageName key) c.image) built;
     };
 
   # contract + registry ref → k8s Deployment/Service (pure data; gitops adds
