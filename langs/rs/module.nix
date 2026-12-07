@@ -6,6 +6,8 @@
   webUnstable ? false
 , # kache as rustc-wrapper and cargo shim; `false` builds with no wrapper at all
   kache ? true
+, # `false`: the repo's tracked files are its own (an upstream project); see the description
+  repoFiles ? true
 , targets ? { }
 , config ? { }
 , deny ? false
@@ -62,6 +64,7 @@ if nixpkgs != null && pkgs == null then {
       inherit pkgs rust;  # rust is the nix toolchain package
       cranelift = true;  # Workspace members compile with cranelift when unoptimized and for the host target; deps, wasm and release stay LLVM (default: true)
       kache = true;      # kache as rustc-wrapper (gitignored .cargo/local.toml), its cargo shim on PATH; sccache, then none, where kache isn't installed and has no release (default: true). `false` sets no wrapper, overriding a global one
+      repoFiles = true;  # `false` writes nothing the repo tracks (an upstream project keeps its own rustfmt, lints, build.rs and cargo config): the generated cargo config goes into the git-excluded .cargo/local.toml, which the repo's .cargo/config.toml must `include = [{ path = "local.toml", optional = true }]`; the toolchain and kache stay the fleet's (default: true)
       webUnstable = false; # Build against web-sys' unstable APIs (`--cfg web_sys_unstable_apis`), native + wasm + CI. Apps only: a library built so compiles against an API its dependents don't get (default: false)
       deny = false;      # Copy deny.toml for cargo-deny (default: false)
       clippy = {};      # Extend .cargo/clippy.toml (default: base defaults, see langs/rs/files/clippy.nix)
@@ -200,9 +203,13 @@ if nixpkgs != null && pkgs == null then {
 
     rustfmtFile = import ./files/rustfmt.nix { inherit pkgs; };
     targetsExtend = if targets != { } then { target.augment = targets; } else { };
-    configExtend = assert !(config ? patch) || throw "v_flakes.rs: `config.patch` would be stripped from git by the `.cargo/config.toml` clean filter; put it in Cargo.toml"; core.mergeConfig targetsExtend config;
+    configExtend =
+      assert !(config ? patch) || throw "v_flakes.rs: `config.patch` would be stripped from git by the `.cargo/config.toml` clean filter; put it in Cargo.toml";
+      assert repoFiles || !(config ? build || config ? env) || throw "v_flakes.rs: with `repoFiles = false` the shell writes `[build]` and `[env]` of .cargo/local.toml itself";
+      core.mergeConfig targetsExtend config;
     configFile = import ./files/config.nix {
       inherit pkgs webUnstable;
+      local = !repoFiles;
       extend = configExtend;
     };
     denyExtend = if builtins.isAttrs deny then deny else { };
@@ -270,6 +277,19 @@ if nixpkgs != null && pkgs == null then {
 
     patchAwk = builtins.readFile ./cargo-patch.awk;
     patchAwkKey = builtins.hashString "sha256" patchAwk;
+    localExcludeHook = ''
+      if [ -e .git ]; then
+        _vf_exclude=''${_vf_gitconfig%config}info/exclude
+        grep -qxF /.cargo/local.toml "$_vf_exclude" 2>/dev/null || { mkdir -p "''${_vf_exclude%/exclude}" && echo /.cargo/local.toml >> "$_vf_exclude"; }
+        unset _vf_exclude
+      fi
+    '';
+    includeCheck = ''
+      [[ -f ./.cargo/config.toml && $(<./.cargo/config.toml) == *'path = "local.toml"'* ]] || {
+        echo 'v_flakes rs { repoFiles = false; }: .cargo/config.toml must hold `include = [{ path = "local.toml", optional = true }]`, or cargo never reads the shell'"'"'s toolchain wrapper and flags' >&2
+        exit 1
+      }
+    '';
     cargoConfigHook = ''
       if [ -e .git ]; then
         _vf_attrs=''${_vf_gitconfig%config}info/attributes
@@ -278,9 +298,7 @@ if nixpkgs != null && pkgs == null then {
           [[ -f $_vf_attrs && $(<"$_vf_attrs") == *'/.cargo/config.toml filter=vf-cargo-patch'* ]] || { mkdir -p "''${_vf_attrs%/attributes}" && echo '/.cargo/config.toml filter=vf-cargo-patch' >> "$_vf_attrs"; }
           _vf_stamp cargo-patch-filter "${patchAwkKey}" "$_vf_gitconfig" "$_vf_attrs"
         fi
-        _vf_exclude=''${_vf_gitconfig%config}info/exclude
-        grep -qxF /.cargo/local.toml "$_vf_exclude" 2>/dev/null || { mkdir -p "''${_vf_exclude%/exclude}" && echo /.cargo/local.toml >> "$_vf_exclude"; }
-        unset _vf_attrs _vf_exclude
+        unset _vf_attrs
       fi
       if ! _vf_fresh cargo-config "${configFile} ${./cargo-config-merge.rs}" ./.cargo/config.toml; then
         _vf_owned=("$_vf_stamps/cargo-config.owned") # what we last generated, so keys dropped from it get retracted
@@ -394,14 +412,17 @@ if nixpkgs != null && pkgs == null then {
       # rust-lld and proc-macro linking look for libLLVM.dylib in bin/../lib; a fallback var leaves Nix's clang alone
       export DYLD_FALLBACK_LIBRARY_PATH="${rust}/lib''${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
       '' else ""}[ -d ./.cargo ] || mkdir -p ./.cargo
-      _vf_cp ${rustfmtFile} ./rustfmt.toml
-      ${cargoConfigHook}
-      _vf_cp ${clippyFile} ./.cargo/clippy.toml
-      _vf_cp ${sortDerivesFile} ${inRoot ".sort-derives.toml"}
-      ${lintsHook}
-      ${pinsHook}
-      ${buildHook}
-      ${denyHook}
+      ${localExcludeHook}
+      ${if repoFiles then ''
+        _vf_cp ${rustfmtFile} ./rustfmt.toml
+        ${cargoConfigHook}
+        _vf_cp ${clippyFile} ./.cargo/clippy.toml
+        _vf_cp ${sortDerivesFile} ${inRoot ".sort-derives.toml"}
+        ${lintsHook}
+        ${pinsHook}
+        ${buildHook}
+        ${denyHook}
+      '' else includeCheck}
       ${binstallHook}
       ${if cranelift then ''export RUSTC_WORKSPACE_WRAPPER=${craneliftWrapper} # env, not config: a nix sandbox build reads the committed config.toml'' else ""}
       _vf_env=
@@ -421,6 +442,7 @@ if nixpkgs != null && pkgs == null then {
         unset _vf_kache
       '' else ""}
       _vf_local=$(printf '[build]\nrustc-wrapper = "%s"%s' "$_vf_refuse" "$_vf_env")
+      ${if repoFiles then "" else ''_vf_local=$(<${configFile})$'\n\n'$_vf_local''}
       [ "$(cat ./.cargo/local.toml 2>/dev/null)" = "$_vf_local" ] || printf '%s\n' "$_vf_local" > ./.cargo/local.toml
       unset _vf_local _vf_env _vf_refuse
     '';

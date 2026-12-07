@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `rs { repoFiles = false; }`: for an upstream project's checkout, whose tracked files are its own. The shell writes none of them (rustfmt.toml, clippy, sort-derives, lints, pins, build.rs, deny, the cargo config merge); the generated cargo config (rustflags, split-debuginfo) goes into the git-excluded `.cargo/local.toml` beside the wrapper, so its compiles key like the fleet's in kache. The repo's `.cargo/config.toml` has to `include = [{ path = "local.toml", optional = true }]`; the shell refuses to start without it.
+
 - `py { withPackages = ps: [ ps.manim ]; }`: nix-built packages, for what uv can't install (native libs, LaTeX). `py.python` is then that env, so a nix build off it has them; the shell writes `_v_flakes.pth` into the venv, pointing at the env's site-packages.
 
 - **container: identity is derived, not named.** `container.implement { pkgs, containers }` takes no `pname`; its `packages` are `container` / `container-<key>` and its contracts carry no name. `container.identify { owner, repo } containers` gives each contract its `name` (`<repo>`, or `<repo>-<key>`, lowercased), `group` (the owner, lowercased), `ref` (`ghcr.io/<group>/<name>`) and `policy` (`<group>-<k8sName name>`, for objects wider than a namespace). release-container.yml pushes to that same path from `GITHUB_REPOSITORY`; `containerRelease.registry` is gone. `fluxContainers` and `container.build` are removed.

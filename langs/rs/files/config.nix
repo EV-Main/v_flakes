@@ -1,5 +1,7 @@
 { pkgs
 , webUnstable ? false
+, # written into .cargo/local.toml itself (rs { repoFiles = false; }), so it includes nothing
+  local ? false
 , extend ? { }
 ,
 }:
@@ -9,8 +11,10 @@ let
   # compiles against a web-sys API its crates.io users don't get.
   webCfg = if webUnstable then [ "--cfg" "web_sys_unstable_apis" ] else [ ];
 
-  base = {
-    include = [{ path = "local.toml"; optional = true; }]; # written by the shell, never committed: what only this machine has, as its wrapper
+  base = pkgs.lib.optionalAttrs (!local)
+    {
+      include = [{ path = "local.toml"; optional = true; }]; # written by the shell, never committed: what only this machine has, as its wrapper
+    } // {
     profile.dev.split-debuginfo = "unpacked"; # DWARF stays in per-crate .dwo, not copied into every test binary
     target = {
       "x86_64-unknown-linux-gnu".rustflags = [
