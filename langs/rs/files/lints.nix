@@ -18,6 +18,10 @@ let
     clippy = {
       "integer_division" = "warn"; # show intent: `div_floor` / `div_ceil` / `checked_div`, or allow at the site
       "if_not_else" = "warn"; # state conditions positively
+      "disallowed_methods" = "deny"; # clippy.nix's list
+      "float_cmp" = "allow"; # is bad for `==` direct comparisons, but `<` and `>` should be allowed
+      "len_zero" = "allow"; # `.empty()` is O(1) but on &str only
+      "undocumented_unsafe_blocks" = "warn";
     };
   };
 in

@@ -2,16 +2,16 @@
 let
   core = import ../../../utils/core.nix;
 
+  # Config keys only: a lint's level goes in the manifest's `[lints.clippy]` (lints.nix), and clippy refuses a file holding one.
   base = {
     "allow-print-in-tests" = true;
     "allow-expect-in-tests" = true;
     "allow-unwrap-in-tests" = true;
-    "allow-len-without-is-empty" = true;
     "allow-dbg-in-tests" = true;
-    "float_cmp" = "allow"; # is bad for `==` direct comparisons, but `<` and `>` should be allowed
-    #get_first = "allow" # const fn, so actually is more performant, despite being annoying.
-    "len_zero" = "allow"; # `.empty()` is O(1) but on &str only
-    "undocumented_unsafe_blocks" = "warn";
+    disallowed-methods = map (path: { inherit path; reason = "a key is what the layout sends: bind it into ev_lib::keymap, or read KeyInput::normalized"; allow-invalid = true; }) [
+      "web_sys::KeyboardEvent::code"
+      "dioxus_html::events::KeyboardData::code"
+    ];
 
     # disallowed-methods = [
     #     { path = "std::option::Option::map_or", reason = "prefer `map(..).unwrap_or(..)` for legibility" },
