@@ -149,7 +149,7 @@ let
   # crates.io answers 403 to requests without a User-Agent naming a contact:
   # https://crates.io/data-access. `curl -sf` reports that as an empty body, which
   # every caller below reads as "no newer version" — silent, and wrong.
-  cratesIoAgent = "v_flakes (https://github.com/valeratrades/v_flakes)";
+  cratesIoAgent = "v_flakes (https://github.com/EV-Main/v_flakes)";
 
   # Generate shell command to check if a crate is outdated and auto-bump
   # Uses crates.io API to get latest version, with proper semver comparison

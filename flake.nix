@@ -148,7 +148,7 @@
             inherit pkgs self system;
             about = ''
               ${pname} — shared Nix parts. Consumers pin one input:
-                inputs.v_flakes.url = "github:valeratrades/v_flakes?ref=v1.6";
+                inputs.v_flakes.url = "github:EV-Main/v_flakes?ref=v1.6";
               Parts (v_flakes.<attr>):  files github rs py tex typ js readme-fw utils qlty container lean
               Re-exported inputs:       nixpkgs default_nixpkgs flake-utils rust-overlay pre-commit-hooks
                                         flake-parts process-compose-flake devenv lean4-nix

@@ -235,7 +235,7 @@ fn sort_manifests(cfg: &Config, log: &mut Log) -> bool {
 }
 
 fn sort_derives(cfg: &Config, log: &mut Log) -> bool {
-	if !log.require_tool("cargo-sort-derives", "nix profile install github:valeratrades/v_flakes#cargo-sort-derives") {
+	if !log.require_tool("cargo-sort-derives", "nix profile install github:EV-Main/v_flakes#cargo-sort-derives") {
 		return true;
 	}
 	// Upstream's cargo-sort-derives ignores unknown config keys, so an unpatched binary would
@@ -245,7 +245,7 @@ fn sort_derives(cfg: &Config, log: &mut Log) -> bool {
 		let help = Command::new("cargo").args(["sort-derives", "--help"]).output().expect("spawn cargo sort-derives --help");
 		if !String::from_utf8_lossy(&help.stdout).contains("--qualified-last") {
 			log.line("pre-commit: .sort-derives.toml sets qualified_last but cargo-sort-derives on PATH does not support it");
-			log.line("  install the patched build: nix profile install github:valeratrades/v_flakes#cargo-sort-derives");
+			log.line("  install the patched build: nix profile install github:EV-Main/v_flakes#cargo-sort-derives");
 			return false;
 		}
 	}
@@ -343,7 +343,7 @@ fn lock_sources(cfg: &Config, log: &mut Log) -> bool {
 			_ => format!("{}/{}", &n[..2], &n[2..4]),
 		};
 		let index = Command::new("curl")
-			.args(["-sf", "-A", "v_flakes pre-commit (https://github.com/valeratrades/v_flakes)"])
+			.args(["-sf", "-A", "v_flakes pre-commit (https://github.com/EV-Main/v_flakes)"])
 			.arg(format!("https://index.crates.io/{prefix}/{n}"))
 			.output()
 			.expect("spawn curl");

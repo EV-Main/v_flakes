@@ -1,7 +1,7 @@
 # v_flakes
 <br>
-[![errors](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/valeratrades/b48e6f02c61942200e7d1e3eeabf9bcb/raw/v_flakes-errors.json)](https://github.com/valeratrades/v_flakes/actions/workflows/errors.yml?query=branch%3Amain)
-[![warnings](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/valeratrades/b48e6f02c61942200e7d1e3eeabf9bcb/raw/v_flakes-warnings.json)](https://github.com/valeratrades/v_flakes/actions/workflows/warnings.yml?query=branch%3Amain)
+[![errors](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/valeratrades/b48e6f02c61942200e7d1e3eeabf9bcb/raw/v_flakes-errors.json)](https://github.com/EV-Main/v_flakes/actions/workflows/errors.yml?query=branch%3Amain)
+[![warnings](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/valeratrades/b48e6f02c61942200e7d1e3eeabf9bcb/raw/v_flakes-warnings.json)](https://github.com/EV-Main/v_flakes/actions/workflows/warnings.yml?query=branch%3Amain)
 
 Collection of reusable Nix components for project configuration.
 
@@ -16,7 +16,7 @@ Rust project configuration combining rustfmt, cargo config, and build.rs generat
 
 ### github
 GitHub integration: workflows, git hooks, gitignore, and label sync.
-- `v_flakes org sync <ORG>` (`nix profile install github:valeratrades/v_flakes#v_flakes`): converges org custom property definitions to `cli/org_properties.json`
+- `v_flakes org sync <ORG>` (`nix profile install github:EV-Main/v_flakes#v_flakes`): converges org custom property definitions to `cli/org_properties.json`
 - Pre-commit hooks with treefmt
 - CI workflow generation (errors, warnings, other)
 - Automatic gitignore based on project languages

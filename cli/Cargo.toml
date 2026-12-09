@@ -5,7 +5,7 @@ edition = "2024"
 authors = ["Valeriy Sakharov <valeratrades@gmail.com>"]
 description = "Shared primitives for v_flakes nix module scripts"
 license = "BlueOak-1.0.0"
-repository = "https://github.com/valeratrades/v_flakes"
+repository = "https://github.com/EV-Main/v_flakes"
 include = [
     "src/**/*",
     "org_properties.json",
