@@ -417,6 +417,7 @@ if nixpkgs != null && pkgs == null then {
         _vf_cp ${rustfmtFile} ./rustfmt.toml
         ${cargoConfigHook}
         _vf_cp ${clippyFile} ./.cargo/clippy.toml
+        rm -f ./.cargo/.clippy.toml # an older v_flakes wrote this name, which clippy reads over clippy.toml
         export CLIPPY_CONF_DIR="$PWD/.cargo" # clippy looks for clippy.toml beside the manifests, never in .cargo/
         _vf_cp ${sortDerivesFile} ${inRoot ".sort-derives.toml"}
         ${lintsHook}
