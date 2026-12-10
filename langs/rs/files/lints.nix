@@ -21,6 +21,7 @@ let
       "disallowed_methods" = "deny"; # clippy.nix's list
       "float_cmp" = "allow"; # is bad for `==` direct comparisons, but `<` and `>` should be allowed
       "len_zero" = "allow"; # `.empty()` is O(1) but on &str only
+      "len_without_is_empty" = "allow";
       "undocumented_unsafe_blocks" = "warn";
     };
   };
