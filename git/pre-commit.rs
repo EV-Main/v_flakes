@@ -434,6 +434,7 @@ fn main() -> ExitCode {
 			.arg("sync-github")
 			.stdin(Stdio::null())
 			.stdout(Stdio::null())
+			.env_remove("GIT_INDEX_FILE") // `commit -a`'s temporary index is deleted before the sync reads it: an empty index closes every todo issue
 			.process_group(0)
 			.spawn()
 			.expect("spawn github sync");
