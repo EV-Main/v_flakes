@@ -54,6 +54,8 @@ undocumented_unsafe_blocks = "warn"
 tabs_in_doc_comments = "allow"
 if_not_else = "warn"
 integer_division = "warn"
+disallowed_methods = "deny"
+len_without_is_empty = "allow"
 
 [lints.cargo]
 non_kebab_case_bins = "allow"
