@@ -21,7 +21,9 @@ let
     program name ([ toolchain pkgs.stdenv.cc pkgs.mold pkgs.pkg-config ] ++ rs.enabledPackages ++ inputs) ''
       export PKG_CONFIG_PATH="${pkgConfigPath}''${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
       export LIBRARY_PATH="${libraryPath}''${LIBRARY_PATH:+:$LIBRARY_PATH}" LD_LIBRARY_PATH="${libraryPath}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-      cd "$(git rev-parse --show-toplevel)/${cargoRoot}"
+      cd "$(git rev-parse --show-toplevel)"
+      export CLIPPY_CONF_DIR="$PWD/.cargo" # as the shell does: clippy never looks for clippy.toml in .cargo/
+      cd "${cargoRoot}"
       ${text}
     '';
   # the canonical toolchain's compiler without its dev extras: cargo reuses what the shell's built, and CI fetches 0.8 GiB less
