@@ -34,6 +34,16 @@ links=(.pre-commit-config.yaml)
 while IFS= read -r -d '' d; do
   [[ $d == node_modules/ || $d == */node_modules/ ]] && links+=("${d%/}")
 done < <(git ls-files -z -o -i --exclude-standard --directory)
+path_re="(^|[^[:alnum:]_-])path[[:space:]]*=[[:space:]]*[\"']([^\"']+)[\"']" # shortcut: one `path =` per line, as cargo's own formatting writes them
+while IFS= read -r -d '' m; do # the ignored path dependencies a staged manifest names (a generated `.tb-client`): cargo fails on the whole workspace without them
+  while IFS= read -r line; do
+    [[ $line =~ $path_re ]] || continue
+    p=$(realpath -ms --relative-to="$tree" "$tree/$(dirname "$m")/${BASH_REMATCH[2]}")
+    [[ $p != ../* && $p != .. && ! -e $tree/$p ]] || continue
+    while [[ ! -e $tree/$(dirname "$p") ]]; do p=$(dirname "$p"); done
+    [[ -e $top/$p ]] && git check-ignore -q -- "$p" && links+=("$p")
+  done < "$tree/$m"
+done < <(tgit ls-files -z -- ':(glob)**/Cargo.toml')
 excludes=()
 for l in "${links[@]}"; do
   [[ -d $tree/$(dirname "$l") ]] || continue

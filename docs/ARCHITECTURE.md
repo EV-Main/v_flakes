@@ -56,7 +56,7 @@ The commit hooks check what is staged and nothing else; it never removes or over
 
 ```
  checkout (index + others' unstaged edits)        <git dir>/v_flakes-hook-tree (detached worktree, kept)
- ├ write-tree ───────── staged ──────────────────► read-tree --reset -u, clean; node_modules/ linked
+ ├ write-tree ───────── staged ──────────────────► read-tree --reset -u, clean; node_modules/, ignored path deps linked
  │                                                  custom.sh, then pre-commit's hooks, fix in place
  ├ index    ◄── staged→fixed diff (on success) ──── fixed  = its index
  └ worktree ◄── staged→worked diff, per file ────── worked = its index + every working change
