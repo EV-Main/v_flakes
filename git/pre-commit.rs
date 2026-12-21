@@ -325,8 +325,12 @@ fn lock_sources(cfg: &Config, log: &mut Log) -> bool {
 			.current_dir(&cfg.cargo_root)
 			.output()
 			.expect("spawn cargo pkgid");
-		assert!(pkgid.status.success(), "cargo pkgid {name}@{version}: {}", String::from_utf8_lossy(&pkgid.stderr));
-		let pkgid = String::from_utf8(pkgid.stdout).expect("pkgid is utf-8");
+		let stderr = String::from_utf8_lossy(&pkgid.stderr);
+		// a registry or git crate of the same name and version makes the spec ambiguous; the lock block has no source, so it is the path one
+		let pkgid = match pkgid.status.success() {
+			true => String::from_utf8(pkgid.stdout).expect("pkgid is utf-8"),
+			false => path_spec(&stderr).unwrap_or_else(|| panic!("cargo pkgid {name}@{version}: {stderr}")),
+		};
 		let dir = pkgid
 			.strip_prefix("path+file://")
 			.and_then(|p| p.split('#').next())
@@ -381,6 +385,13 @@ fn lock_sources(cfg: &Config, log: &mut Log) -> bool {
 		ok &= log.run(Command::new("git").arg("add").arg(&lock_path));
 	}
 	ok
+}
+
+/// The one `path+file://` spec of cargo's "re-run with one of the following specifications" list.
+fn path_spec(pkgid_stderr: &str) -> Option<String> {
+	let mut specs = pkgid_stderr.lines().map(str::trim).filter(|l| l.starts_with("path+file://"));
+	let spec = specs.next()?;
+	specs.next().is_none().then(|| spec.to_owned())
 }
 
 fn patched_manifests(cfg: &Config) {
@@ -516,4 +527,20 @@ fn main() -> ExitCode {
 	}
 	println!("Ran custom pre-commit hooks");
 	ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+	use super::path_spec;
+
+	#[test]
+	fn same_name_and_version_in_registry_and_path() {
+		let stderr = "error: specification `domain@0.1.0` is ambiguous\nhelp: re-run this command with one of the following specifications\n  path+file:///repo/domain#0.1.0\n  git+https://github.com/EV-Main/concierge.git?rev=eb3af41#domain@0.1.0\n";
+		assert_eq!(path_spec(stderr).as_deref(), Some("path+file:///repo/domain#0.1.0"));
+	}
+
+	#[test]
+	fn two_path_candidates_stay_ambiguous() {
+		assert_eq!(path_spec("  path+file:///a#0.1.0\n  path+file:///b#0.1.0\n"), None);
+	}
 }
