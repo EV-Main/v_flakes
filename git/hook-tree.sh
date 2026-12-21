@@ -1,14 +1,18 @@
-# Runs the pre-commit hook ($1) over the index alone, in a worktree of its own, so unstaged edits in
+# Runs a pre-commit framework hook ($1) over the index alone, in a worktree of its own, so unstaged edits in
 # the checkout (another agent's, in a shared one) are neither checked nor stashed; then carries the
 # hooks' fixes back, into the index and into whichever working files they apply to cleanly.
 hook=$(realpath "$1")
 shift
+args=()
+for a in "$@"; do
+  if [[ -f $a ]]; then args+=("$(realpath "$a")"); else args+=("$a"); fi # the message file of commit-msg / prepare-commit-msg
+done
 top=$(git rev-parse --show-toplevel)
 cd "$top"
 export V_FLAKES_HOOK_TREE=1 V_FLAKES_HOOK_ORIGIN=$top
 staged=$(git write-tree)
 if ! head=$(git rev-parse -q --verify HEAD); then
-  exec "$hook" "$@" # unborn branch: nothing tracked yet, so no unstaged edits to protect
+  exec "$hook" "${args[@]}" # unborn branch: nothing tracked yet, so no unstaged edits to protect
 fi
 index=${GIT_INDEX_FILE-} # git commit's: index.lock, or a temporary one for commit -a / commit <paths>
 git_dir=$(git rev-parse --absolute-git-dir)
@@ -38,7 +42,7 @@ for l in "${links[@]}"; do
 done
 
 status=0
-(cd "$tree" && "$hook" "$@") 9>&- || status=$? # 9>&-: a hook's detached child would hold the lock
+(cd "$tree" && "$hook" "${args[@]}") 9>&- || status=$? # 9>&-: a hook's detached child would hold the lock
 
 fixed=$(tgit write-tree)
 worked_index=$tree_git/index.worked
