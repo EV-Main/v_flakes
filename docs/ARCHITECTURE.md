@@ -52,7 +52,7 @@ Templates for project files. Each submodule generates a derivation containing th
 
 ## git/
 
-The pre-commit hook checks what is staged and nothing else; it never removes or overwrites an unstaged edit, which in a shared checkout is another agent's work.
+The commit hooks check what is staged and nothing else; it never removes or overwrites an unstaged edit, which in a shared checkout is another agent's work.
 
 ```
  checkout (index + others' unstaged edits)        <git dir>/v_flakes-hook-tree (detached worktree, kept)
@@ -63,7 +63,7 @@ The pre-commit hook checks what is staged and nothing else; it never removes or 
                applied only where it applies cleanly; a staged file it can't reach fails the commit
 ```
 
-- `hook-tree.sh` is put in front of pre-commit's own hook by the re-exported `pre-commit-hooks.lib.<system>.run`'s shellHook, on every shell entry, as git-hooks.nix rewrites the hook only when its config changes
+- `hook-tree.sh` is put in front of pre-commit's hooks (those it stashes for) by the re-exported `pre-commit-hooks.lib.<system>.run`'s shellHook, on every shell entry, as git-hooks.nix rewrites the hook only when its config changes
 - The tree sits under the git dir: nested in the main checkout, cargo reads its `.cargo/config.toml` local `[patch]`, which the clean filter keeps out of the index. Its `target/` persists between commits
 - pre-commit.rs runs in the tree; what belongs to the checkout (the detached `git_ops sync-github`, the leftover `commit` file) is reached through `V_FLAKES_HOOK_ORIGIN`
 
