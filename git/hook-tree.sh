@@ -32,7 +32,7 @@ for f in MERGE_HEAD MERGE_MSG; do # pre-commit checks only the conflicted files 
 done
 links=(.pre-commit-config.yaml)
 while IFS= read -r -d '' d; do
-  [[ $d == node_modules/ || $d == */node_modules/ ]] && links+=("${d%/}")
+  [[ $d == node_modules/ || $d == */node_modules/ || $d == _.* || $d == */_.* ]] && links+=("${d%/}") # `_.*`: local-only files (_.siblings-local.json) a hook reads
 done < <(git ls-files -z -o -i --exclude-standard --directory)
 path_re="(^|[^[:alnum:]_-])path[[:space:]]*=[[:space:]]*[\"']([^\"']+)[\"']" # shortcut: one `path =` per line, as cargo's own formatting writes them
 while IFS= read -r -d '' m; do # the ignored path dependencies a staged manifest names (a generated `.tb-client`): cargo fails on the whole workspace without them
