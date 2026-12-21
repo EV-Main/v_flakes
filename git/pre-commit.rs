@@ -436,6 +436,7 @@ fn codestyle(cfg: &Config, style: Style, path: &std::ffi::OsStr) -> bool {
 
 fn main() -> ExitCode {
 	let cfg = Config::from_args();
+	let origin = PathBuf::from(env::var_os("V_FLAKES_HOOK_ORIGIN").expect("git/hook-tree.sh sets it")); // the checkout; cwd is the hook tree
 
 	if let Some(git_ops) = &cfg.git_ops {
 		// detached: network-bound and unrelated to what is being committed. Own process group,
@@ -445,6 +446,7 @@ fn main() -> ExitCode {
 			.arg("sync-github")
 			.stdin(Stdio::null())
 			.stdout(Stdio::null())
+			.current_dir(&origin)
 			.env_remove("GIT_INDEX_FILE") // `commit -a`'s temporary index is deleted before the sync reads it: an empty index closes every todo issue
 			.process_group(0)
 			.spawn()
@@ -520,7 +522,7 @@ fn main() -> ExitCode {
 	phase(steps);
 
 	// commit message text file, if one was left
-	if let Err(e) = fs::remove_file("commit")
+	if let Err(e) = fs::remove_file(origin.join("commit"))
 		&& e.kind() != std::io::ErrorKind::NotFound
 	{
 		panic!("rm commit: {e}");

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- pre-commit: the hook runs over the index alone, checked out in `<git dir>/v_flakes-hook-tree` (a worktree kept between commits, so builds there stay warm), instead of pre-commit stashing the checkout's unstaged edits for the run: in a checkout several agents share, a failing hook or a restore conflicting with a formatter no longer takes theirs away. The hooks' fixes come back as a diff: into the index on success, and into each working file it applies to cleanly; a fix to what is staged that overlaps the file's unstaged edits fails the commit and names the file, changing nothing. The tree links the checkout's ignored `node_modules/` and `.pre-commit-config.yaml`; `run`'s shellHook (the re-exported `pre-commit-hooks`) puts the line sending the hook there into it. `custom.sh` steps run in the tree too; the detached GitHub sync still runs in the checkout.
+
 - pre-commit: `lock_sources` no longer panics on a path package whose name and version a registry or git crate shares (`cargo pkgid` is ambiguous; the lock block has no source, so the `path+file://` candidate is taken).
 
 - `rs { repoFiles = false; }`: for an upstream project's checkout, whose tracked files are its own. The shell writes none of them (rustfmt.toml, clippy, sort-derives, lints, pins, build.rs, deny, the cargo config merge); the generated cargo config (rustflags, split-debuginfo) goes into the git-excluded `.cargo/local.toml` beside the wrapper, so its compiles key like the fleet's in kache. The repo's `.cargo/config.toml` has to `include = [{ path = "local.toml", optional = true }]`; the shell refuses to start without it.

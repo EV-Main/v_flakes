@@ -33,11 +33,19 @@
   inputs.devenv.inputs.flake-compat.follows = "pre-commit-hooks/flake-compat";
   inputs.devenv.inputs.nix.inputs.flake-parts.follows = "flake-parts";
 
-  outputs = { self, nixpkgs, rust-overlay, flake-utils, pre-commit-hooks, flake-parts, process-compose-flake, devenv, lean4-nix }:
+  outputs = inputs@{ self, nixpkgs, rust-overlay, flake-utils, flake-parts, process-compose-flake, devenv, lean4-nix, ... }:
     assert nixpkgs.rev == (import ./pins/nixpkgs.nix).rev;
     assert rust-overlay.rev == (import ./pins/rust_overlay.nix).rev;
     let
       pname = "v_flakes";
+      # `run`'s shellHook also sends the pre-commit hook through git/hook-tree.sh
+      pre-commit-hooks = inputs.pre-commit-hooks // {
+        lib = builtins.mapAttrs
+          (system: l: l // {
+            run = args: let r = l.run args; in r // { shellHook = r.shellHook + import ./git/hook_tree.nix { pkgs = nixpkgs.legacyPackages.${system}; }; };
+          })
+          (inputs.pre-commit-hooks.lib // { x86_64-freebsd = { inherit (import "${inputs.pre-commit-hooks}/nix" { inherit nixpkgs; system = "x86_64-freebsd"; isFlakes = true; }) run; }; }); # upstream lists only linux/darwin
+      };
       isRust = packages: (builtins.tryEval (packages ? default && packages.default ? cargoDeps)).value; # a packages.default that fails to evaluate gets no apps.default
       # the github module's runner, which `combine` puts in the devShell; a devShell that fails to evaluate gets no apps.test
       particleRunner = shell:
@@ -218,9 +226,7 @@
       # `nixpkgs` is the flake (for consumers needing `.lib`); default_nixpkgs above
       # is the same rev as a bare source tree, for `import`.
       inherit nixpkgs rust-overlay process-compose-flake devenv lean4-nix;
-      pre-commit-hooks = pre-commit-hooks // {
-        lib = pre-commit-hooks.lib // { x86_64-freebsd = { inherit (import "${pre-commit-hooks}/nix" { inherit nixpkgs; system = "x86_64-freebsd"; isFlakes = true; }) run; }; }; # upstream lists only linux/darwin
-      };
+      inherit pre-commit-hooks;
       # Wrapped to give every flake built through them an `apps.help`, unless it defines its own `help`,
       # a rust `packages.default` an `apps.default` (utils/cargo-run.nix), unless it defines its own,
       # and `apps.test`, the particle runner its devShell carries (github/particles).

@@ -9,7 +9,7 @@ flake.nix (entry point)
     │
     ├── files/         (lang-agnostic templates: gitignore, envrc, treefmt, licenses; re-exports langs/*/files)
     │
-    ├── git/           (pre-commit: hooks.nix for git-hooks.nix, pre_commit.nix + pre-commit.rs for .git/hooks/custom.sh)
+    ├── git/           (pre-commit: hooks.nix for git-hooks.nix, pre_commit.nix + pre-commit.rs for .git/hooks/custom.sh, hook-tree.sh running both over the index)
     │
     ├── github/        (depends on: files/, git/)
     │
@@ -49,6 +49,23 @@ Templates for project files. Each submodule generates a derivation containing th
 - `envrc/` - `.envrc`, the `--impure` nix wrapper behind `impure`
 - `treefmt.nix` - treefmt configuration
 - `licenses/` - License file templates
+
+## git/
+
+The pre-commit hook checks what is staged and nothing else; it never removes or overwrites an unstaged edit, which in a shared checkout is another agent's work.
+
+```
+ checkout (index + others' unstaged edits)        <git dir>/v_flakes-hook-tree (detached worktree, kept)
+ ├ write-tree ───────── staged ──────────────────► read-tree --reset -u, clean; node_modules/ linked
+ │                                                  custom.sh, then pre-commit's hooks, fix in place
+ ├ index    ◄── staged→fixed diff (on success) ──── fixed  = its index
+ └ worktree ◄── staged→worked diff, per file ────── worked = its index + every working change
+               applied only where it applies cleanly; a staged file it can't reach fails the commit
+```
+
+- `hook-tree.sh` is put in front of pre-commit's own hook by the re-exported `pre-commit-hooks.lib.<system>.run`'s shellHook, on every shell entry, as git-hooks.nix rewrites the hook only when its config changes
+- The tree sits under the git dir: nested in the main checkout, cargo reads its `.cargo/config.toml` local `[patch]`, which the clean filter keeps out of the index. Its `target/` persists between commits
+- pre-commit.rs runs in the tree; what belongs to the checkout (the detached `git_ops sync-github`, the leftover `commit` file) is reached through `V_FLAKES_HOOK_ORIGIN`
 
 ## github/
 
