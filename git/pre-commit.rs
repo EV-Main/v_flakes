@@ -264,9 +264,16 @@ fn sort_derives(cfg: &Config, log: &mut Log) -> bool {
 /// Every `tests/*.rs` (and `tests/<dir>/main.rs`) is its own executable, relinked on each change to the crate. `autotests = false` opts a crate out.
 /// Fails only on a commit that adds one to a crate that has another, so crates already split don't block unrelated commits.
 fn test_binaries(cfg: &Config, log: &mut Log) -> bool {
-	let out = Command::new("git").args(["diff", "--name-only", "--cached", "--diff-filter=A"]).output().expect("spawn git diff");
+	let out = Command::new("git")
+		.args(["diff", "--name-only", "-z", "--cached", "--diff-filter=A"])
+		.output()
+		.expect("spawn git diff");
 	assert!(out.status.success(), "git diff --cached: {}", String::from_utf8_lossy(&out.stderr));
-	let added: Vec<PathBuf> = String::from_utf8(out.stdout).expect("git paths are utf-8").lines().map(|l| Path::new(".").join(l)).collect();
+	let added: Vec<PathBuf> = String::from_utf8(out.stdout)
+		.expect("git paths are utf-8")
+		.split_terminator('\0')
+		.map(|l| Path::new(".").join(l))
+		.collect();
 	let mut manifests = Vec::new();
 	walk(&cfg.cargo_root, cfg, &mut manifests, &|p| p.file_name().is_some_and(|n| n == "Cargo.toml"));
 	let mut ok = true;
@@ -470,11 +477,11 @@ fn main() -> ExitCode {
 	if rust {
 		patched_manifests(&cfg);
 		let out = Command::new("git")
-			.args(["diff", "--name-only", "--cached", "--diff-filter=ACMR"])
+			.args(["diff", "--name-only", "-z", "--cached", "--diff-filter=ACMR"])
 			.output()
 			.expect("spawn git diff");
 		assert!(out.status.success(), "git diff --cached: {}", String::from_utf8_lossy(&out.stderr));
-		staged = String::from_utf8(out.stdout).expect("git paths are utf-8").lines().map(String::from).collect();
+		staged = String::from_utf8(out.stdout).expect("git paths are utf-8").split_terminator('\0').map(String::from).collect();
 		// mutators split by the files they write, so no two steps touch the same file
 		steps.push(Box::new(|log| sort_manifests(&cfg, log)));
 		steps.push(Box::new(|log| sort_derives(&cfg, log)));
@@ -488,7 +495,15 @@ fn main() -> ExitCode {
 	if rust {
 		// idea is: if all these functions are ran on every commit, then the only files impacted will be those with changes yet to be committed; hence if tool affects something outside of staged, it was outside of the scope meant to be committed anyways.
 		if !staged.is_empty() {
-			assert!(Command::new("git").arg("add").args(&staged).status().expect("spawn git add").success(), "re-staging staged files");
+			assert!(
+				Command::new("git")
+					.args(["--literal-pathspecs", "add", "--"])
+					.args(&staged)
+					.status()
+					.expect("spawn git add")
+					.success(),
+				"re-staging staged files"
+			);
 		}
 		// alone: it rewrites *.rs, which the checks below read
 		if let Some(style) = cfg.style
